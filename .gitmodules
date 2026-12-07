@@ -36,3 +36,6 @@
 [submodule "vendor/lz0"]
     path = vendor/lz0
     url = https://github.com/seb3773/lz0.git
+[submodule "vendor/misa77"]
+    path = vendor/misa77
+    url = https://github.com/welcome-to-the-sunny-side/misa77.git
