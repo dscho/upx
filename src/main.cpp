@@ -468,6 +468,10 @@ static noinline int do_option(int optc, const char *arg) {
         if (!set_method(M_LZ0, -1))
             e_method(M_LZ0, opt->level);
         break;
+    case 726:
+        if (!set_method(M_MISA77, -1))
+            e_method(M_MISA77, opt->level);
+        break;
 
     // compression level
     case '1':
@@ -903,6 +907,7 @@ int main_get_options(int argc, char **argv) {
         {"prefer-nrv", 0x10, N, 723},
         {"prefer-ucl", 0x10, N, 724},
         {"lz0", 0x10, N, 725},     // --lz0 (EXPERIMENTAL)
+        {"misa77", 0x10, N, 726},  // --misa77 (EXPERIMENTAL)
         // compression settings
         {"all-filters", 0x10, N, 523},
         {"all-methods", 0x10, N, 524},
@@ -1084,6 +1089,7 @@ void main_get_envoptions() {
         {"prefer-nrv", 0x10, N, 723},
         {"prefer-ucl", 0x10, N, 724},
         {"lz0", 0x10, N, 725},     // --lz0 (EXPERIMENTAL)
+        {"misa77", 0x10, N, 726},  // --misa77 (EXPERIMENTAL)
 
         // win32/pe
         {"compress-exports", 2, N, 630},

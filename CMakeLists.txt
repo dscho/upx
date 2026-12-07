@@ -335,12 +335,16 @@ add_library(upx_vendor_lz0 STATIC
 set_property(TARGET upx_vendor_lz0 PROPERTY C_STANDARD 11)
 target_compile_definitions(upx_vendor_lz0 PRIVATE LZ0_NO_SIMD=1 _POSIX_C_SOURCE=200809L)
 
+set(MISA77_BUILD_CLI OFF)
+set(MISA77_BUILD_TESTS OFF)
+add_subdirectory(vendor/misa77 EXCLUDE_FROM_ALL)
+
 upx_add_glob_files(upx_SOURCES "src/*.cpp" "src/[cfu]*/*.cpp")
 add_executable(upx ${upx_SOURCES})
 if(NOT UPX_CONFIG_DISABLE_CXX_STANDARD)
-    set_property(TARGET upx PROPERTY CXX_STANDARD 17)
+    set_property(TARGET upx PROPERTY CXX_STANDARD 20)
 endif()
-target_link_libraries(upx upx_vendor_ucl upx_vendor_zlib upx_vendor_lz0)
+target_link_libraries(upx upx_vendor_ucl upx_vendor_zlib upx_vendor_lz0 misa77::misa77)
 if(NOT UPX_CONFIG_DISABLE_BZIP2)
     target_link_libraries(upx upx_vendor_bzip2)
 endif()
