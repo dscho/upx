@@ -205,6 +205,13 @@ extern size_t get_page_mask(void);  // variable page size AT_PAGESZ; see *-fold.
 int f_expand( // .globl in $(ARCH)-expand.S
     nrv_byte const *binfo, nrv_byte *dst, size_t *dstlen);
 
+#ifdef UPX_MISA77
+#define M_MISA77 18
+extern void unfilter(unsigned char *, unsigned, unsigned, unsigned);
+extern size_t upx_misa77_decompress(
+    unsigned char const *, size_t, unsigned char *, size_t);
+#endif
+
 static void
 unpackExtent(
     Extent *const xi,  // input includes struct b_info
@@ -244,11 +251,36 @@ ERR_LAB
 
         if (h.sz_cpr < h.sz_unc) { // Decompress block
             size_t out_len = h.sz_unc;  // EOF for lzma
-            int const j = f_expand((unsigned char *)xi->buf - sizeof(h),
-                (unsigned char *)xo->buf, &out_len);
-            if (j != 0 || out_len != (nrv_uint)h.sz_unc) {
-                DPRINTF("  j=%%x  out_len=%%x  &h=%%p\\n", j, out_len, &h);
-                err_exit(6);
+#ifdef UPX_MISA77
+            if (h.b_method == M_MISA77) {
+                char *src = xi->buf;
+                if ((size_t)h.sz_cpr > xi->size)
+                    err_exit(6);
+                // The decoder needs input and output apart.
+                if (src < xo->buf + h.sz_unc && xo->buf < src + h.sz_cpr) {
+                    src = mmap_privanon(0, h.sz_cpr, PROT_READ|PROT_WRITE, 0);
+                    if ((unsigned long)src >= (unsigned long)-4096)
+                        err_exit(6);
+                    memcpy(src, xi->buf, h.sz_cpr);
+                }
+                out_len = upx_misa77_decompress(
+                    (unsigned char const *)src, h.sz_cpr, (unsigned char *)xo->buf, h.sz_unc);
+                if (src != xi->buf)
+                    munmap(src, h.sz_cpr);
+                if (out_len != (nrv_uint)h.sz_unc)
+                    err_exit(6);
+                if (h.b_ftid)
+                    unfilter(xo->buf, out_len, h.b_cto8, h.b_ftid);
+            }
+            else
+#endif
+            {
+                int const j = f_expand((unsigned char *)xi->buf - sizeof(h),
+                    (unsigned char *)xo->buf, &out_len);
+                if (j != 0 || out_len != (nrv_uint)h.sz_unc) {
+                    DPRINTF("  j=%%x  out_len=%%x  &h=%%p\\n", j, out_len, &h);
+                    err_exit(6);
+                }
             }
             xi->buf  += h.sz_cpr;
             xi->size -= h.sz_cpr;

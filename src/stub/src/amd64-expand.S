@@ -109,6 +109,9 @@ no_unf:
     pop %rbx; pop %rbp  // MATCH_50
     ret
 
+#ifdef UPX_MISA77
+        .globl unfilter
+#endif
 unfilter:
 #include "arch/amd64/bxx.S"  // !NO_METHOD_CHECK; ordinary C call+ret
 

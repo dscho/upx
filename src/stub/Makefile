@@ -48,6 +48,7 @@ STUBS += amd64-darwin.macho-upxmain.h
 STUBS += amd64-linux.elf-entry.h
 STUBS += amd64-linux.elf-so_entry.h
 STUBS += amd64-linux.elf-fold.h
+STUBS += amd64-linux.elf-misa77_fold.h
 STUBS += amd64-linux.elf-so_fold.h
 STUBS += amd64-linux.kernel.vmlinux-head.h
 STUBS += amd64-linux.kernel.vmlinux.h
@@ -355,6 +356,7 @@ define tc.default.f-embed_objinfo_without_xstrip_keep_dot_text
 	  -e 's/$(tab)/ /g' \
 	  -e 's/ 00*/ 0/g' \
 	  -e 's/CONTENTS.*/CONTENTS/' \
+	  $(if $(filter amd64-linux.elf-misa77_fold,$T),-e 's/ \.hidden / /g') \
 	  > $1.dump
 	cat $1.dump >> $1
 endef
@@ -431,6 +433,10 @@ amd64-linux.elf%.h : tc_bfdname = elf64-x86-64
 tc.amd64-linux.elf.gcc  = amd64-linux-gcc-3.4.4 -fPIC -m64 -nostdinc -MMD -MT $@
 tc.amd64-linux.elf.gcc += -fno-exceptions -fno-asynchronous-unwind-tables
 tc.amd64-linux.elf.gcc += -Wall -W -Wcast-align -Wcast-qual -Wstrict-prototypes -Wwrite-strings -Werror
+# Misa77 is C++20; use the system compiler, like the riscv64 stubs do.
+tc.amd64-linux.elf.cxx  = /usr/bin/g++ -B/usr/bin/ -std=c++20 -m64 -march=x86-64 -fpie
+tc.amd64-linux.elf.cxx += -fvisibility=hidden -fno-exceptions -fno-rtti -U_FORTIFY_SOURCE -fcf-protection=none
+tc.amd64-linux.elf.cxx += -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -MMD -MT $@
 
 amd64-linux.elf-entry.h: $(srcdir)/src/$$T.S
 	$(call tc,gcc) -c -x assembler-with-cpp $< -o tmp/$T.bin
@@ -463,6 +469,21 @@ amd64-linux.elf-fold.h : $(srcdir)/src/$$T.lds \
 	$(call tc,f-embed_objinfo_without_xstrip_keep_dot_text,tmp/$T.bin)
 	$(call tc,bin2h) tmp/$T.bin $@
 
+amd64-linux.elf-misa77_fold.h : $(srcdir)/src/$$T.lds \
+	    tmp/amd64-linux.elf-fold.o \
+	    tmp/amd64-misa77_expand.o \
+	    tmp/amd64-linux.elf-help_umf.o \
+	    tmp/amd64-linux.elf-upxfd_linux.o \
+	    tmp/amd64-linux.elf-misa77_main2.o \
+	    tmp/amd64-linux.elf-misa77.o \
+	    tmp/amd64-linux.elf-misa77-light.o \
+	    tmp/amd64-linux.elf-misa77-heavy.o \
+	    tmp/amd64-linux.elf-misa77-entropy.o
+	/usr/bin/ld -m elf_x86_64 -r --force-group-allocation -T $(srcdir)/src/$T.lds \
+	    -Map tmp/$T.map $(filter %.o,$^) -o tmp/$T.bin
+	$(call tc,f-embed_objinfo_without_xstrip_keep_dot_text,tmp/$T.bin)
+	$(call tc,bin2h) tmp/$T.bin $@
+
 amd64-linux.elf-so_fold.h : $(srcdir)/src/$$T.lds \
 	    tmp/$$T.o \
 	    tmp/amd64-expand.o \
@@ -484,6 +505,9 @@ tmp/amd64-linux.elf-so_fold.o : $(srcdir)/src/$$T.S
 tmp/amd64-expand.o : $(srcdir)/src/$$T.S
 	$(call tc,gcc) -c $< -o $@
 
+tmp/amd64-misa77_expand.o : $(srcdir)/src/amd64-expand.S
+	$(call tc,gcc) -DUPX_MISA77 -c $< -o $@
+
 tmp/amd64-linux.elf-help_umf.o : $(srcdir)/src/$$T.S
 	$(call tc,gcc) -c $< -o $@
 
@@ -504,6 +528,18 @@ tmp/amd64-linux.elf-fold.o : $(srcdir)/src/$$T.S
 tmp/amd64-linux.elf-main2.o : $(srcdir)/src/$$T.c
 	$(call tc,gcc) -c -Os $< -o $@
 	$(call tc,f-objstrip,$@)
+
+tmp/amd64-linux.elf-misa77_main2.o : $(srcdir)/src/amd64-linux.elf-main2.c
+	$(call tc,gcc) -DUPX_MISA77 -c -Os $< -o $@
+	$(call tc,f-objstrip,$@)
+
+tmp/amd64-linux.elf-misa77%.o : tc_list = amd64-linux.elf default
+
+tmp/amd64-linux.elf-misa77.o : $(srcdir)/src/amd64-linux.elf-misa77.cpp
+	$(call tc,cxx) -Os -DMISA77_ASM_KERNELS=1 -I$(top_srcdir)/vendor/misa77/src -c $< -o $@
+
+tmp/amd64-linux.elf-misa77-%.o : $(top_srcdir)/vendor/misa77/src/decompressor_zoo/%_safe_kernels/x86_64_sse2.S
+	/usr/bin/g++ -B/usr/bin/ -m64 -c $< -o $@
 
 tmp/amd64-linux.elf-so_main.o : $(srcdir)/src/$$T.c
 	$(call tc,gcc) -c -O $< -o $@
