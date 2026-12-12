@@ -269,6 +269,7 @@ endif()
 set(UPX_CONFIG_DISABLE_THREADS ON) # multithreading is currently not used; maybe in UPX version 6
 set(UPX_CONFIG_DISABLE_BZIP2 ON)   # bzip2 is currently not used; we might need it to decompress linux kernels
 set(UPX_CONFIG_DISABLE_ZSTD ON)    # zstd is currently not used; maybe in UPX version 6
+option(UPX_CONFIG_ENABLE_MISA77 "Build the experimental Misa77 host codec." OFF)
 
 upx_cmake_include_hook(4_targets)
 
@@ -327,6 +328,27 @@ if(NOT UPX_CONFIG_DISABLE_C_STANDARD)
 endif()
 endif() # UPX_CONFIG_DISABLE_ZSTD
 
+if(UPX_CONFIG_ENABLE_MISA77)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
+       NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" OR
+       NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR
+       NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+        message(FATAL_ERROR "Misa77 requires Linux x86-64 with GCC or Clang.")
+    endif()
+    # The baseline object must precede AVX2 so shared template code can run on either CPU.
+    add_library(upx_vendor_misa77 STATIC
+        vendor/misa77/src/compress.cpp
+        vendor/misa77/src/decompress.cpp
+        vendor/misa77/src/isa/target_sse2.cpp
+        vendor/misa77/src/isa/target_avx2.cpp)
+    target_include_directories(upx_vendor_misa77 PUBLIC vendor/misa77/include PRIVATE vendor/misa77/src)
+    target_compile_features(upx_vendor_misa77 PRIVATE cxx_std_20)
+    target_compile_options(upx_vendor_misa77 PRIVATE -march=x86-64)
+    set_property(SOURCE vendor/misa77/src/isa/target_avx2.cpp APPEND PROPERTY COMPILE_OPTIONS -mavx2)
+    set_property(TARGET upx_vendor_misa77 PROPERTY INTERPROCEDURAL_OPTIMIZATION FALSE)
+    upx_sanitize_target(upx_vendor_misa77)
+endif()
+
 upx_add_glob_files(upx_SOURCES "src/*.cpp" "src/[cfu]*/*.cpp")
 add_executable(upx ${upx_SOURCES})
 if(NOT UPX_CONFIG_DISABLE_CXX_STANDARD)
@@ -338,6 +360,10 @@ if(NOT UPX_CONFIG_DISABLE_BZIP2)
 endif()
 if(NOT UPX_CONFIG_DISABLE_ZSTD)
     target_link_libraries(upx upx_vendor_zstd)
+endif()
+if(UPX_CONFIG_ENABLE_MISA77)
+    target_compile_definitions(upx PRIVATE WITH_MISA77=1)
+    target_link_libraries(upx upx_vendor_misa77)
 endif()
 if(Threads_FOUND)
     target_link_libraries(upx Threads::Threads)
