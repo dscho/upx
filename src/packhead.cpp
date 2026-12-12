@@ -317,6 +317,8 @@ bool ph_skipVerify(const PackHeader &ph) noexcept {
         return false;
     if (M_IS_LZMA(ph.method))
         return false;
+    if (M_IS_MISA77(ph.method))
+        return false;
     if (ph.level > 1)
         return false;
     return true;
