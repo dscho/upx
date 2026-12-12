@@ -13,6 +13,9 @@
     url = https://github.com/upx/upx-vendor-lzma-sdk.git
     branch = upx-vendor
     shallow = true
+[submodule "vendor/misa77"]
+    path = vendor/misa77
+    url = https://github.com/welcome-to-the-sunny-side/misa77.git
 [submodule "vendor/ucl"]
     path = vendor/ucl
     url = https://github.com/upx/upx-vendor-ucl.git
