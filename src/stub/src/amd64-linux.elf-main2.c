@@ -207,7 +207,11 @@ int f_expand( // .globl in $(ARCH)-expand.S
 
 #ifdef UPX_MISA77
 #define M_MISA77 18
+#if defined(__aarch64__)
+extern void unfilter_and_sync(unsigned char *, unsigned, unsigned, unsigned);
+#else
 extern void unfilter(unsigned char *, unsigned, unsigned, unsigned);
+#endif
 extern size_t upx_misa77_decompress(
     unsigned char const *, size_t, unsigned char *, size_t);
 #endif
@@ -269,8 +273,12 @@ ERR_LAB
                     munmap(src, h.sz_cpr);
                 if (out_len != (nrv_uint)h.sz_unc)
                     err_exit(6);
+#if defined(__aarch64__)
+                unfilter_and_sync((unsigned char *)xo->buf, out_len, h.b_cto8, h.b_ftid);
+#else
                 if (h.b_ftid)
                     unfilter(xo->buf, out_len, h.b_cto8, h.b_ftid);
+#endif
             }
             else
 #endif

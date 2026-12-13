@@ -80,6 +80,7 @@ STUBS += armeb.v5a-linux.kernel.vmlinux.h
 STUBS += arm64-linux.elf-entry.h
 STUBS += arm64-linux.elf-so_entry.h
 STUBS += arm64-linux.elf-fold.h
+STUBS += arm64-linux.elf-misa77_fold.h
 STUBS += arm64-linux.elf-so_fold.h
 STUBS += arm64-linux.shlib-init.h
 STUBS += arm64-darwin.macho-entry.h
@@ -357,7 +358,7 @@ define tc.default.f-embed_objinfo_without_xstrip_keep_dot_text
 	  -e 's/$(tab)/ /g' \
 	  -e 's/ 00*/ 0/g' \
 	  -e 's/CONTENTS.*/CONTENTS/' \
-	  $(if $(filter amd64-linux.elf-misa77_fold amd64-win64.pe-misa77,$T),-e 's/ \.hidden / /g') \
+	  $(if $(filter amd64-linux.elf-misa77_fold amd64-win64.pe-misa77 arm64-linux.elf-misa77_fold,$T),-e 's/ \.hidden / /g') \
 	  > $1.dump
 	cat $1.dump >> $1
 endef
@@ -934,6 +935,34 @@ arm64-linux.elf-fold.h : $(srcdir)/src/$$T.lds \
 	$(call tc,objdump) -Dr $(tc_objdump_disasm_options) tmp/$T.bin | $(RTRIM) | $(EXPAND) > tmp/$T.bin.disasm
 	$(call tc,f-embed_objinfo_without_xstrip_keep_dot_text,tmp/$T.bin)
 	$(call tc,bin2h) tmp/$T.bin $@
+
+arm64-linux.elf-misa77_fold.h : tc_list = arm64-linux.elf-misa77_fold arm64-linux.elf default
+arm64-linux.elf-misa77_fold.h : tc_bfdname = elf64-littleaarch64
+tc.arm64-linux.elf-misa77_fold.objcopy = aarch64-linux-gnu-objcopy -F elf64-littleaarch64
+tc.arm64-linux.elf-misa77_fold.objdump = aarch64-linux-gnu-objdump
+
+arm64-linux.elf-misa77_fold.h : $(srcdir)/src/$$T.lds \
+            tmp/arm64-linux.elf-fold.o \
+            tmp/arm64-misa77_expand.o \
+            tmp/arm64-linux.elf-help_umf.o \
+            tmp/arm64-linux.elf-upxfd_linux.o \
+            tmp/arm64-linux.elf-misa77_main2.o \
+            tmp/arm64-linux.elf-misa77.o
+	aarch64-linux-gnu-ld -r --force-group-allocation -T $< $(filter %.o,$^) -o tmp/$T.bin
+	$(call tc,f-embed_objinfo_without_xstrip_keep_dot_text,tmp/$T.bin)
+	$(call tc,bin2h) tmp/$T.bin $@
+
+tmp/arm64-misa77_expand.o : $(srcdir)/src/arm64-expand.S
+	$(call tc,gcc) -DUPX_MISA77 -c $< -o $@
+
+tmp/arm64-linux.elf-misa77_main2.o : $(srcdir)/src/arm64-linux.elf-main2.c $(srcdir)/src/amd64-linux.elf-main2.c
+	$(call tc,gcc) -DUPX_MISA77 -c -Os $< -o $@
+
+tmp/arm64-linux.elf-misa77.o : $(srcdir)/src/arm64-linux.elf-misa77.cpp
+	aarch64-linux-gnu-g++ -std=c++20 -Os -mcmodel=tiny -ffreestanding -fpie \
+	    -fvisibility=hidden -fno-exceptions -fno-rtti -fno-stack-protector -U_FORTIFY_SOURCE \
+	    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+	    -I$(top_srcdir)/vendor/misa77/src -c $< -o $@
 
 arm64-linux.elf-so_fold.h : $(srcdir)/src/$$T.lds \
 	    tmp/$$T.o \

@@ -540,6 +540,7 @@ public:
     virtual const char *getName() const override { return "linux/arm64"; }
     virtual const char *getFullName(const options_t *) const override { return "arm64-linux.elf"; }
     virtual const int *getFilters() const override;
+    virtual const int *getCompressionMethods(int method, int level) const override;
 protected:
     virtual void pack1(OutputFile *, Filter &) override;  // generate executable header
     virtual void buildLoader(const Filter *) override;

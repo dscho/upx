@@ -73,13 +73,19 @@ meth    .req w4
     PUSH3(x0,x1,x3)  // MATCH_96  params for sync_cache
     ldrb w3,[x2,#b_ftid]
     ldrb w2,[x2,#b_cto8]
+#ifdef UPX_MISA77
+    PUSH1(lr)
+    bl unfilter_and_sync
+    POP1(lr)
+    POP2(x0,x1)  // MATCH_96
+#else
     cbz w3,no_unf
 #include "arch/arm64/v8/bxx.S"  // unfilter code; args in registers, fall-through return
 no_unf:
-
     POP2(x0,x1)  // MATCH_96  dst, len
     add x1,x1,x0  // lo, hi
     sync_cache  // in macros.S
+#endif
     POP1(x0)  // MATCH_96  retval from decompress
     ret
     .unreq fx_src
@@ -89,6 +95,17 @@ no_unf:
     .unreq xsrclen
     .unreq xdst
     .unreq xdstlen
+
+#ifdef UPX_MISA77
+    .globl unfilter_and_sync
+unfilter_and_sync:
+    PUSH2(x0,x1)
+#include "arch/arm64/v8/bxx.S"
+    POP2(x0,x1)
+    add x1,x1,x0
+    sync_cache
+    ret
+#endif
 
 decompress:  // (src *, cpr_len, dst *, &dstlen);
 //  sections NRV2B, etc, inserted here by addLoader() from ::buildLinuxLoader()

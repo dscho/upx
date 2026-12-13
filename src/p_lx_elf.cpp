@@ -1278,6 +1278,17 @@ PackLinuxElf64amd::getFilters() const
 }
 
 int const *
+PackLinuxElf64arm::getCompressionMethods(int method, int level) const
+{
+#if (WITH_MISA77)
+    static const int m_misa77[] = { M_MISA77, M_END };
+    if (M_IS_MISA77(method) && 0 == xct_off)
+        return m_misa77;
+#endif
+    return super::getCompressionMethods(method, level);
+}
+
+int const *
 PackLinuxElf64arm::getFilters() const
 {
     static const int filters[] = {
@@ -2296,6 +2307,10 @@ static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/arm64-linux.elf-so_entry.h"
 static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/arm64-linux.elf-fold.h"
+#if (WITH_MISA77)
+static const CLANG_FORMAT_DUMMY_STATEMENT
+#include "stub/arm64-linux.elf-misa77_fold.h"
+#endif
 static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/arm64-linux.elf-so_fold.h"
 static const CLANG_FORMAT_DUMMY_STATEMENT
@@ -2310,6 +2325,14 @@ PackLinuxElf64arm::buildLoader(const Filter *ft)
             stub_arm64_linux_elf_so_fold,  sizeof(stub_arm64_linux_elf_so_fold), ft);
         return;
     }
+#if (WITH_MISA77)
+    if (M_IS_MISA77(ph_forced_method(ph.method))) {
+        buildLinuxLoader(
+            stub_arm64_linux_elf_entry, sizeof(stub_arm64_linux_elf_entry),
+            stub_arm64_linux_elf_misa77_fold, sizeof(stub_arm64_linux_elf_misa77_fold), ft);
+        return;
+    }
+#endif
     buildLinuxLoader(
         stub_arm64_linux_elf_entry, sizeof(stub_arm64_linux_elf_entry),
         stub_arm64_linux_elf_fold,  sizeof(stub_arm64_linux_elf_fold), ft);
@@ -7887,8 +7910,9 @@ void PackLinuxElf64::unpack(OutputFile *fo)
     // dynseg was set by PackLinuxElf64help1. A PIE is an executable, not a shared library.
     bool const is_shlib = dynhdr && !(Elf64_Dyn::DF_1_PIE &
                                      elf_unsigned_dynamic(Elf64_Dyn::DT_FLAGS_1));
-    bool const allow_misa77 = !is_shlib && getFormat() == UPX_F_LINUX_ELF64_AMD64 &&
-                              isValidCompressionMethod(M_MISA77);
+    bool const allow_misa77 = !is_shlib && isValidCompressionMethod(M_MISA77) &&
+                              (getFormat() == UPX_F_LINUX_ELF64_AMD64 ||
+                               getFormat() == UPX_F_LINUX_ELF64_ARM64);
 
     if (Elf64_Ehdr::ET_EXEC == get_te16(&ehdri.e_type)) {
 // 40fddf17153ee3db73a04ff1bf288b91676138d6 2001-02-01 ph.version 11; b_info 12 bytes
