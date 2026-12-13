@@ -440,8 +440,9 @@ off_t PackLinuxElf::pack3(OutputFile *fo, Filter &ft) // return length of output
     // end debugging aid
 
     super::pack3(fo, ft);  // append the decompressor
-    set_te16(&linfo.l_lsize, up4(  // MATCH03: up4
-    get_te16(&linfo.l_lsize) + len - sz_pack2a));
+    unsigned const stored_lsize = up4(get_te16(&linfo.l_lsize) + len - sz_pack2a);
+    assert(stored_lsize < (1u << 16));
+    set_te16(&linfo.l_lsize, stored_lsize);
     total_out = fpad4(fo, total_out);  // MATCH03
     return total_out;
 }

@@ -248,6 +248,7 @@ int PackUnix::pack2(OutputFile *fo, Filter &ft)
 void
 PackUnix::patchLoaderChecksum()
 {
+    assert(0 <= lsize && lsize < (1 << 16));
     unsigned char *const ptr = getLoader();
     l_info *const lp = &linfo;
     // checksum for loader; also some PackHeader info

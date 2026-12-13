@@ -546,6 +546,7 @@ void PackMachBase<T>::updateLoader(OutputFile *) {}
 template <class T>
 void PackMachBase<T>::patchLoaderChecksum()
 {
+    assert(0 <= lsize && lsize < (1 << 16));
     unsigned char *const ptr = getLoader();
     l_info *const lp = &linfo;
     // checksum for loader; also some PackHeader info
