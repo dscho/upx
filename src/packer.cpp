@@ -561,7 +561,7 @@ bool Packer::getPackHeader(const void *b, int blen, bool allow_incompressible) {
     if (M_IS_MISA77(ph.method) &&
         (ph.format != getFormat() ||
          (ph.format != UPX_F_LINUX_ELF64_AMD64 && ph.format != UPX_F_LINUX_ELF64_ARM64 &&
-          ph.format != UPX_F_W64PE_AMD64)))
+          ph.format != UPX_F_W64PE_AMD64 && ph.format != UPX_F_W64PE_ARM64)))
         throwCantUnpack("Misa77 is not supported for this file");
 
     // Some formats might be able to unpack "subformats". Ask them.

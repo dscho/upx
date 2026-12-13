@@ -86,6 +86,7 @@ STUBS += arm64-linux.shlib-init.h
 STUBS += arm64-darwin.macho-entry.h
 STUBS += arm64-darwin.macho-fold.h
 STUBS += arm64-win64.pe.h
+STUBS += arm64-win64.pe-misa77.h
 STUBS += i086-cpm86.cmd.h
 STUBS += i086-dos16.com.h
 STUBS += i086-dos16.exe.h
@@ -358,7 +359,7 @@ define tc.default.f-embed_objinfo_without_xstrip_keep_dot_text
 	  -e 's/$(tab)/ /g' \
 	  -e 's/ 00*/ 0/g' \
 	  -e 's/CONTENTS.*/CONTENTS/' \
-	  $(if $(filter amd64-linux.elf-misa77_fold amd64-win64.pe-misa77 arm64-linux.elf-misa77_fold,$T),-e 's/ \.hidden / /g') \
+	  $(if $(filter amd64-linux.elf-misa77_fold amd64-win64.pe-misa77 arm64-linux.elf-misa77_fold arm64-win64.pe-misa77,$T),-e 's/ \.hidden / /g') \
 	  > $1.dump
 	cat $1.dump >> $1
 endef
@@ -958,11 +959,12 @@ tmp/arm64-misa77_expand.o : $(srcdir)/src/arm64-expand.S
 tmp/arm64-linux.elf-misa77_main2.o : $(srcdir)/src/arm64-linux.elf-main2.c $(srcdir)/src/amd64-linux.elf-main2.c
 	$(call tc,gcc) -DUPX_MISA77 -c -Os $< -o $@
 
+misa77.arm64.cxxflags = -std=c++20 -Os -mcmodel=tiny -ffreestanding -fpie \
+    -fvisibility=hidden -fno-exceptions -fno-rtti -fno-stack-protector -U_FORTIFY_SOURCE \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables -I$(top_srcdir)/vendor/misa77/src
+
 tmp/arm64-linux.elf-misa77.o : $(srcdir)/src/arm64-linux.elf-misa77.cpp
-	aarch64-linux-gnu-g++ -std=c++20 -Os -mcmodel=tiny -ffreestanding -fpie \
-	    -fvisibility=hidden -fno-exceptions -fno-rtti -fno-stack-protector -U_FORTIFY_SOURCE \
-	    -fno-asynchronous-unwind-tables -fno-unwind-tables \
-	    -I$(top_srcdir)/vendor/misa77/src -c $< -o $@
+	aarch64-linux-gnu-g++ $(misa77.arm64.cxxflags) -c $< -o $@
 
 arm64-linux.elf-so_fold.h : $(srcdir)/src/$$T.lds \
 	    tmp/$$T.o \
@@ -1040,6 +1042,24 @@ arm64-win64.pe.h : $(srcdir)/src/$$T.S
 	$(call tc,gcc) -c -x assembler-with-cpp $< -o tmp/$T.bin
 	$(call tc,f-embed_objinfo,tmp/$T.bin)
 	$(call tc,bin2h-c) tmp/$T.bin $@
+
+arm64-win64.pe-misa77.h : tc_list = arm64-win64.pe-misa77 arm64-linux.elf default
+arm64-win64.pe-misa77.h : tc_bfdname = elf64-littleaarch64
+tc.arm64-win64.pe-misa77.objcopy = aarch64-linux-gnu-objcopy -F elf64-littleaarch64
+tc.arm64-win64.pe-misa77.objdump = aarch64-linux-gnu-objdump
+
+arm64-win64.pe-misa77.h : $(srcdir)/src/$$T.lds \
+            tmp/arm64-win64.pe-misa77-entry.o tmp/arm64-win64.pe-misa77-decoder.o
+	aarch64-linux-gnu-ld -r --force-group-allocation -T $< $(filter %.o,$^) -o tmp/$T.bin
+	$(call tc,f-embed_objinfo_without_xstrip_keep_dot_text,tmp/$T.bin)
+	$(call tc,bin2h) tmp/$T.bin $@
+
+tmp/arm64-win64.pe-misa77-entry.o : $(srcdir)/src/arm64-win64.pe.S
+	$(tc.arm64-win64.pe.gcc) -DUPX_MISA77 -c -x assembler-with-cpp $< -o $@
+
+tmp/arm64-win64.pe-misa77-decoder.o : $(srcdir)/src/arm64-linux.elf-misa77.cpp
+	aarch64-linux-gnu-g++ $(misa77.arm64.cxxflags) -DUPX_MISA77_WIN64 \
+	    -ffixed-x18 -fno-omit-frame-pointer -c $< -o $@
 
 # /***********************************************************************
 # // arm.v5a-linux.shlib (arm.v5a)

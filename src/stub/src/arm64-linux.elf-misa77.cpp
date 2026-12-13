@@ -1,4 +1,4 @@
-/* arm64-linux.elf-misa77.cpp -- Misa77 decoder for the Linux ARM64 stub
+/* arm64-linux.elf-misa77.cpp -- Misa77 decoder for the ARM64 stubs
 
    This file is part of the UPX executable compressor.
    See COPYING for license information.
@@ -11,15 +11,49 @@
 #include "isa/lib_neon.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <new>
-
-extern "C" void *mmap(void *, std::size_t, int, int, int, long);
-extern "C" int munmap(void *, std::size_t);
 
 namespace std {
 extern const nothrow_t nothrow;
 const nothrow_t nothrow{};
 } // namespace std
+
+#if defined(UPX_MISA77_WIN64)
+extern "C" void *misa77_virtual_alloc(void *, std::size_t, unsigned, unsigned);
+extern "C" int misa77_virtual_free(void *, std::size_t, unsigned);
+
+extern "C" void *memcpy(void *dst, const void *src, std::size_t size) noexcept {
+    auto *out = static_cast<unsigned char *>(dst);
+    auto *in = static_cast<const unsigned char *>(src);
+    while (size--)
+        *out++ = *in++;
+    return dst;
+}
+
+extern "C" void *memset(void *dst, int value, std::size_t size) noexcept {
+    auto *out = static_cast<unsigned char *>(dst);
+    while (size--)
+        *out++ = static_cast<unsigned char>(value);
+    return dst;
+}
+
+static void *allocate(std::size_t size) noexcept {
+    return misa77_virtual_alloc(nullptr, size, 0x3000 /* MEM_COMMIT | MEM_RESERVE */,
+                                4 /* PAGE_READWRITE */);
+}
+
+static void release(void *ptr) noexcept {
+    if (ptr)
+        misa77_virtual_free(ptr, 0, 0x8000 /* MEM_RELEASE */);
+}
+
+void *operator new(std::size_t size, const std::nothrow_t &) noexcept { return allocate(size); }
+
+void operator delete(void *ptr) noexcept { release(ptr); }
+#else
+extern "C" void *mmap(void *, std::size_t, int, int, int, long);
+extern "C" int munmap(void *, std::size_t);
 
 void *operator new(std::size_t size, const std::nothrow_t &) noexcept {
     size += 16;
@@ -37,6 +71,7 @@ void operator delete(void *ptr) noexcept {
         munmap(base, *reinterpret_cast<std::size_t *>(base));
     }
 }
+#endif
 
 extern "C" std::size_t upx_misa77_decompress(const unsigned char *src, std::size_t src_size,
                                             unsigned char *dst, std::size_t dst_size) {
@@ -54,3 +89,22 @@ extern "C" std::size_t upx_misa77_decompress(const unsigned char *src, std::size
         return 0;
     }
 }
+
+#if defined(UPX_MISA77_WIN64)
+extern "C" bool upx_misa77_win64(const unsigned char *src, std::size_t src_size, unsigned char *dst,
+                                 std::size_t dst_size) {
+    unsigned char *copy = nullptr;
+    const auto s = reinterpret_cast<std::uintptr_t>(src);
+    const auto d = reinterpret_cast<std::uintptr_t>(dst);
+    if (s < d + dst_size && d < s + src_size) {
+        copy = static_cast<unsigned char *>(allocate(src_size));
+        if (!copy)
+            return false;
+        memcpy(copy, src, src_size);
+        src = copy;
+    }
+    const std::size_t result = upx_misa77_decompress(src, src_size, dst, dst_size);
+    release(copy);
+    return result == dst_size;
+}
+#endif

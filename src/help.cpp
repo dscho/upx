@@ -311,7 +311,7 @@ void show_help(int verbose) {
         con_fprintf(f,
                     "  --lzma              try LZMA [slower but tighter than NRV]\n"
 #if (WITH_MISA77)
-                    "  --misa77            use Misa77 [Linux x64/ARM64 EXEs, Windows x64 EXEs and DLLs]\n"
+                    "  --misa77            use Misa77 [x64/ARM64: Linux EXEs, Windows EXEs and DLLs]\n"
 #endif
                     "  --brute             try all available compression methods & filters [slow]\n"
                     "  --ultra-brute       try even more compression variants [very slow]\n"

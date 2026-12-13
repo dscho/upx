@@ -76,6 +76,17 @@
 8:      .word   \lbl - .
 .endm
 
+.macro restore_entry_regs
+#ifdef UPX_MISA77
+        ldr     x23, [sp, #16]
+        ldp     x21, x22, [sp], #32
+#endif
+        ldp     x19, x20, [sp, #16]
+        ldp     x29, x30, [sp], #32
+        ldp     x2, x3, [sp, #2*NBPW]
+        ldp     x0, x1, [sp], #4*NBPW
+.endm
+
 .arch armv8-a
 
 // =============
@@ -86,7 +97,24 @@ section START
 section PEISDLL1
         cmp     w1, #1                           // 1 == DLL_PROCESS_ATTACH
         b.eq    .Lprocess_attach
+#ifdef UPX_MISA77
+        adr     x9, .Lmisa_ready
+        ldr     w9, [x9]
+        cbz     w9, .Lmisa_not_ready
+        LDVAL   x9, original_entry
+        cbz     x9, .Lmisa_no_entry
+#endif
         JMPADDR original_entry
+#ifdef UPX_MISA77
+.Lmisa_no_entry:
+        mov     w0, #1
+        ret
+.Lmisa_not_ready:
+        mov     w0, wzr
+        ret
+.Lmisa_ready:
+        .word   0
+#endif
 .Lprocess_attach:
 
 section PEMAIN01
@@ -96,6 +124,11 @@ section PEMAIN01
 //#endif
         stp     x29, x30, [sp, #-32]!
         stp     x19, x20, [sp, #16]
+#ifdef UPX_MISA77
+        mov     x29, sp
+        stp     x21, x22, [sp, #-32]!
+        str     x23, [sp, #16]
+#endif
 
         LDADDR  x20, start_of_compressed        // x20 = xsrc (VA compressed)
         LDVAL   x9,  start_of_uncompressed
@@ -139,7 +172,27 @@ section PECALL2E
 section PECALLLZ
         bl      lzma_decode
 
+#ifdef UPX_MISA77
+section PECALLMISA
+        ldr     x3, [sp]                        // output size, not a pointer
+        bl      upx_misa77_win64
+        cbnz    w0, .Lmisa_decoded
+        add     sp, sp, #16
+
+section PEMISATLS
+        ldp     x9, x10, [sp], #16
+        str     w10, [x9]
+
+section PEMISAFAIL
+        restore_entry_regs
+        LDVAL   x0, misa77_startup_failure
+        ret
+#endif
+
 section PEMAIN10
+#ifdef UPX_MISA77
+.Lmisa_decoded:
+#endif
         add     sp, sp, #16                     // discard &u_len slot
 
 section PETLSHAK2                               // restore the TLS index
@@ -274,7 +327,12 @@ section PETLSC
         LDADDR  x9, FlushInstructionCache
         ldr     x9, [x9]
         blr     x9
+#ifdef UPX_MISA77
+        LDVAL   x9, tls_module_base
+        add     x0, x19, x9
+#else
         mov     x0, x19                          // tls_module_base (image base region)
+#endif
         mov     w1, #1                           // DLL_PROCESS_ATTACH
         mov     x2, xzr                          // reserved
         bl      PETLSC2
@@ -283,14 +341,37 @@ section PETLSC
 // ============= JUMP TO ORIGINAL ENTRY POINT
 // =============
 
+#ifdef UPX_MISA77
+section PEMISAREADY
+        adr     x9, .Lmisa_ready
+        mov     w10, #1
+        str     w10, [x9]
+#endif
 section PEDOJUMP
-        ldp     x19, x20, [sp, #16]
-        ldp     x29, x30, [sp], #32
-//#if UPX_VERSION_HEX >= 0x060000
-        ldp     x2, x3, [sp,  #2*NBPW]  // restore in-reg args
-        ldp     x0, x1, [sp], #4*NBPW
-//#endif
+        restore_entry_regs
+#ifdef UPX_MISA77
+        LDVAL   x9, original_entry
+        cbnz    x9, .Lmisa_jump
+        mov     w0, #1
+        ret
+.Lmisa_jump:
+#endif
         JMPADDR original_entry
+
+#ifdef UPX_MISA77
+.pushsection .text
+        .global misa77_virtual_alloc, misa77_virtual_free
+        .hidden misa77_virtual_alloc, misa77_virtual_free
+misa77_virtual_alloc:
+        LDADDR  x9, VirtualAlloc
+        ldr     x9, [x9]
+        br      x9
+misa77_virtual_free:
+        LDADDR  x9, VirtualFree
+        ldr     x9, [x9]
+        br      x9
+.popsection
+#endif
 
 // =============
 // ============= DECOMPRESSION  (callable; reached only via bl above)
@@ -380,5 +461,8 @@ section PETLSC2
 section PEFILTSYM
         .word   filter_length
         .word   filter_cto
+#ifdef UPX_MISA77
+        .word   START - .                      // retain the stub base symbol
+#endif
 
 #include "include/header.S"

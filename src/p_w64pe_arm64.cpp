@@ -40,6 +40,10 @@
 
 static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/arm64-win64.pe.h"
+#if (WITH_MISA77)
+static const CLANG_FORMAT_DUMMY_STATEMENT
+#include "stub/arm64-win64.pe-misa77.h"
+#endif
 
 /*************************************************************************
 //
@@ -50,6 +54,12 @@ PackW64PeArm64::PackW64PeArm64(InputFile *f) : super(f) { use_stub_relocs = fals
 Linker *PackW64PeArm64::newLinker() const { return new ElfLinkerArm64LE; }
 
 const int *PackW64PeArm64::getCompressionMethods(int method, int level) const {
+#if (WITH_MISA77)
+    static const int m_misa77[] = {M_MISA77, M_END};
+    if (M_IS_MISA77(method) && (ih.subsystem == IMAGE_SUBSYSTEM_WINDOWS_GUI ||
+                                ih.subsystem == IMAGE_SUBSYSTEM_WINDOWS_CUI))
+        return m_misa77;
+#endif
     bool small = ih.codesize + ih.datasize <= 256 * 1024;
     return Packer::getDefaultCompressionMethods_le32(method, level, small);
 }
@@ -77,6 +87,7 @@ tribool PackW64PeArm64::canPack() {
 }
 
 void PackW64PeArm64::buildLoader(const Filter *ft) {
+    const bool misa77 = M_IS_MISA77(ph_forced_method(ph.method));
     unsigned tmp_tlsindex = tlsindex;
     const unsigned oam1 = ih.objectalign - 1;
     const unsigned newvsize = (ph.u_len + rvamin + ph.overlap_overhead + oam1) & ~oam1;
@@ -84,15 +95,23 @@ void PackW64PeArm64::buildLoader(const Filter *ft) {
         ((newvsize - ph.c_len - 1024 + oam1) & ~oam1) > tlsindex + 4)
         tmp_tlsindex = 0;
 
-    initLoader(EM_AARCH64, stub_arm64_win64_pe, sizeof(stub_arm64_win64_pe), 2);
+#if (WITH_MISA77)
+    if (misa77)
+        initLoader(EM_AARCH64, stub_arm64_win64_pe_misa77, sizeof(stub_arm64_win64_pe_misa77), 2);
+    else
+#endif
+        initLoader(EM_AARCH64, stub_arm64_win64_pe, sizeof(stub_arm64_win64_pe), 2);
 
     addLoader("START", isdll ? "PEISDLL1" : "", "PEMAIN01", tmp_tlsindex ? "PETLSHAK" : "",
               "PEMAIN02");
-    addLoader(M_IS_LZMA(ph.method)    ? "PECALLLZ"
+    addLoader(misa77                  ? "PECALLMISA"
+              : M_IS_LZMA(ph.method)  ? "PECALLLZ"
               : M_IS_NRV2B(ph.method) ? "PECALL2B"
               : M_IS_NRV2D(ph.method) ? "PECALL2D"
               : M_IS_NRV2E(ph.method) ? "PECALL2E"
                                       : "UNKNOWN_COMPRESSION_METHOD");
+    if (misa77)
+        addLoader(tmp_tlsindex ? "PEMISATLS" : "", "PEMISAFAIL");
     addLoader("PEMAIN10");
     if (tmp_tlsindex)
         addLoader("PETLSHAK2");
@@ -105,8 +124,11 @@ void PackW64PeArm64::buildLoader(const Filter *ft) {
     addLoader("PECACHE");
     if (use_tls_callbacks)
         addLoader("PETLSC");
+    if (misa77 && isdll)
+        addLoader("PEMISAREADY");
     addLoader("PEDOJUMP");
-    addLoader(M_IS_LZMA(ph.method)    ? "LZMA_ELF00,LZMA_DEC20,LZMA_DEC30"
+    addLoader(misa77                  ? "MISA77_CODE"
+              : M_IS_LZMA(ph.method)  ? "LZMA_ELF00,LZMA_DEC20,LZMA_DEC30"
               : M_IS_NRV2B(ph.method) ? "NRV_HEAD,NRV2B"
               : M_IS_NRV2D(ph.method) ? "NRV_HEAD,NRV2D"
               : M_IS_NRV2E(ph.method) ? "NRV_HEAD,NRV2E"
@@ -136,6 +158,10 @@ void PackW64PeArm64::addStubImports() {
     addKernelImport("LoadLibraryA");
     addKernelImport("GetProcAddress");
     addKernelImport("FlushInstructionCache");
+    if (M_IS_MISA77(ph_forced_method(ph.method))) {
+        addKernelImport("VirtualAlloc");
+        addKernelImport("VirtualFree");
+    }
 }
 
 bool PackW64PeArm64::needForceOption() const {
@@ -164,6 +190,10 @@ void PackW64PeArm64::defineSymbols(unsigned ncsection, unsigned upxsection, unsi
                              ilinkerGetAddress("kernel32.dll", "FlushInstructionCache"));
         linker->defineSymbol("start_of_imports", myimport);
         linker->defineSymbol("compressed_imports", cimports);
+        if (M_IS_MISA77(ph_forced_method(ph.method))) {
+            linker->defineSymbol("VirtualAlloc", ilinkerGetAddress("kernel32.dll", "VirtualAlloc"));
+            linker->defineSymbol("VirtualFree", ilinkerGetAddress("kernel32.dll", "VirtualFree"));
+        }
     }
 
     linker->defineSymbol("tls_value",
@@ -182,6 +212,11 @@ void PackW64PeArm64::defineSymbols(unsigned ncsection, unsigned upxsection, unsi
 
     if (use_tls_callbacks)
         linker->defineSymbol("tls_callbacks_ptr", tlscb_ptr - ih.imagebase);
+    if (M_IS_MISA77(ph_forced_method(ph.method))) {
+        linker->defineSymbol("misa77_startup_failure", isdll ? 0u : 1u);
+        if (use_tls_callbacks)
+            linker->defineSymbol("tls_module_base", 0u - rvamin);
+    }
 
     linker->defineSymbol("START", upxsection);
 }
