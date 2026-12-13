@@ -74,6 +74,9 @@ static constexpr long long initial_win32_winnt = 0;
 #include "filter.h" // Filter::isValidFilter
 #include "packer.h"
 #include "packmast.h" // PackMaster::visitAllPackers
+#if (WITH_MISA77)
+#include "misa77_license.h"
+#endif
 
 /*************************************************************************
 // header
@@ -474,6 +477,9 @@ void show_license() {
     // clang-format on
     fg = con_fg(f, fg);
     UNUSED(fg);
+#if (WITH_MISA77)
+    con_fprintf(f, "\nMisa77 license:\n%s", misa77_license);
+#endif
 }
 
 /*************************************************************************

@@ -1,0 +1,1 @@
+static constexpr char misa77_license[] = R"Misa77(@MISA77_LICENSE_TEXT@)Misa77";
