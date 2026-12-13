@@ -86,6 +86,18 @@ section         PEISEFI0
 section         PEISDLL1
                 cmp     dl, 1
                 jnz     reloc_end_jmp
+#ifdef UPX_MISA77
+section         PEMISADLL1
+                cmp     dl, 1
+                je      .Lmisa_attach
+                // Windows can call detach after a failed attach.
+                cmp     byte ptr [rip + .Lmisa_ready], 0
+                jne     reloc_end_jmp
+                xor     eax, eax
+                ret
+.Lmisa_ready:   .byte   0
+.Lmisa_attach:
+#endif
 section         PEMAIN01
                 //; remember to keep stack 16-byte aligned!
 
@@ -236,8 +248,56 @@ section         ZSTD_F
 section         ZSTD_S
 #include "arch/amd64/zstd_d_cs.S"
 
+#ifdef UPX_MISA77
+section         PEMISA77
+                cld
+                sub     rsp, 0x20
+                mov     rcx, rsi
+                mov     edx, IMM32(misa77_c_len)
+                mov     r8, rdi
+                mov     r9d, IMM32(misa77_u_len)
+                call    upx_misa77_win64
+                add     rsp, 0x20
+                test    al, al
+                jnz     .Lmisa_decoded
+                pop     rsi
+section         PEMISATLS
+                pop     rdi
+                pop     rax
+                mov     [rdi], eax
+section         PEMISAFAIL
+                pop     rbp
+                pop     rdi
+                pop     rsi
+                pop     rbx
+#if UPX_VERSION_HEX >= 0x060000
+                pop     rcx
+                pop     rdx
+                pop     r8
+                pop     r9
+#endif
+section         PEMISADLLFAIL
+                xor     eax, eax
+                ret
+section         PEMISAEXEFAIL
+                mov     eax, 1
+                ret
+
+.pushsection    .text
+.global         misa77_virtual_alloc, misa77_virtual_free
+.hidden         misa77_virtual_alloc, misa77_virtual_free
+misa77_virtual_alloc:
+                jmp     [rip + VirtualAlloc]
+misa77_virtual_free:
+                jmp     [rip + VirtualFree]
+.popsection
+#endif
+
 // =============
 section         PEMAIN10
+#ifdef UPX_MISA77
+.Lmisa_decoded:
+#endif
                 pop     rsi             // load vaddr
 
 section         PETLSHAK2               // restore the TLS index
@@ -467,6 +527,10 @@ section         PETLSC
 
 // ============= Cleanup
 
+#ifdef UPX_MISA77
+section         PEMISADLLREADY
+                mov     byte ptr [rip + .Lmisa_ready], 1
+#endif
 section         PEMAIN20
                 pop     rbp
                 pop     rdi

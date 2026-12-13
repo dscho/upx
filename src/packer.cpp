@@ -503,7 +503,7 @@ void Packer::updatePackHeader() {
     //
     const int *m = getCompressionMethods(opt->method, opt->level);
     if (M_IS_MISA77(opt->method) && !M_IS_MISA77(m[0]))
-        throwCantPack("--misa77 is only supported for Linux x86-64 executables");
+        throwCantPack("--misa77 is not supported for this file");
     ph.method = m[0];
     ph.level = opt->level;
     if (ph.level < 0)
@@ -559,8 +559,9 @@ bool Packer::getPackHeader(const void *b, int blen, bool allow_incompressible) {
     if (!isValidCompressionMethod(ph.method))
         throwCantUnpack("unknown compression method (try a newer version of UPX)");
     if (M_IS_MISA77(ph.method) &&
-        (ph.format != UPX_F_LINUX_ELF64_AMD64 || getFormat() != UPX_F_LINUX_ELF64_AMD64))
-        throwCantUnpack("Misa77 is only supported for Linux x86-64 executables");
+        (ph.format != getFormat() ||
+         (ph.format != UPX_F_LINUX_ELF64_AMD64 && ph.format != UPX_F_W64PE_AMD64)))
+        throwCantUnpack("Misa77 is not supported for this file");
 
     // Some formats might be able to unpack "subformats". Ask them.
     if (!testUnpackFormat(ph.format))

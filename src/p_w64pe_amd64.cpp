@@ -42,6 +42,10 @@
 
 static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/amd64-win64.pe.h"
+#if (WITH_MISA77)
+static const CLANG_FORMAT_DUMMY_STATEMENT
+#include "stub/amd64-win64.pe-misa77.h"
+#endif
 
 /*************************************************************************
 //
@@ -52,6 +56,12 @@ PackW64PeAmd64::PackW64PeAmd64(InputFile *f) : super(f) { use_stub_relocs = fals
 PackW64PeAmd64::~PackW64PeAmd64() noexcept {}
 
 const int *PackW64PeAmd64::getCompressionMethods(int method, int level) const {
+#if (WITH_MISA77)
+    static const int m_misa77[] = {M_MISA77, M_END};
+    if (M_IS_MISA77(method) && (ih.subsystem == IMAGE_SUBSYSTEM_WINDOWS_GUI ||
+                                ih.subsystem == IMAGE_SUBSYSTEM_WINDOWS_CUI))
+        return m_misa77;
+#endif
     bool small = ih.codesize + ih.datasize <= 256 * 1024;
     return Packer::getDefaultCompressionMethods_le32(method, level, small);
 }
@@ -76,7 +86,16 @@ tribool PackW64PeAmd64::canPack() {
     return true;
 }
 
+void PackW64PeAmd64::addStubImports() {
+    super::addStubImports();
+    if (M_IS_MISA77(ph_forced_method(ph.method))) {
+        addKernelImport("VirtualAlloc");
+        addKernelImport("VirtualFree");
+    }
+}
+
 void PackW64PeAmd64::buildLoader(const Filter *ft) {
+    const bool misa77 = M_IS_MISA77(ph_forced_method(ph.method));
     // recompute tlsindex (see pack() below)
     unsigned tmp_tlsindex = tlsindex;
     const unsigned oam1 = ih.objectalign - 1;
@@ -86,28 +105,39 @@ void PackW64PeAmd64::buildLoader(const Filter *ft) {
         ((newvsize - ph.c_len - 1024 + oam1) & ~oam1) > tlsindex + 4)
         tmp_tlsindex = 0;
 
-    // prepare loader
-    initLoader(EM_AMD64, stub_amd64_win64_pe, sizeof(stub_amd64_win64_pe), 2);
+        // prepare loader
+#if (WITH_MISA77)
+    if (misa77)
+        initLoader(EM_AMD64, stub_amd64_win64_pe_misa77, sizeof(stub_amd64_win64_pe_misa77), 2);
+    else
+#endif
+        initLoader(EM_AMD64, stub_amd64_win64_pe, sizeof(stub_amd64_win64_pe), 2);
     addLoader("START");
     if (ih.entry && isdll)
         addLoader("PEISDLL0");
     if (isefi)
         addLoader("PEISEFI0");
-    addLoader(isdll ? "PEISDLL1" : "", "PEMAIN01", // outer "enter" (push rbp; mov rsp,rbp)
+    addLoader(isdll ? (misa77 ? "PEMISADLL1" : "PEISDLL1") : "",
+              "PEMAIN01", // outer "enter" (push rbp; mov rsp,rbp)
               icondir_count > 1 ? (icondir_count == 2 ? "PEICONS1" : "PEICONS2") : "",
               tmp_tlsindex ? "PETLSHAK" : "", "PEMAIN02",
               // ph.first_offset_found == 1 ? "PEMAIN03" : "",
 
               // LZMA_ELF00 has inner "enter" (push rbp; mov rsp,rbp)
               // LZMA_TAIL  has inner 'leave' (mov rbp,rsp; pop rbp)
-              M_IS_LZMA(ph.method) ? "LZMA_HEAD,LZMA_ELF00,LZMA_DEC20,LZMA_TAIL"
+              misa77                 ? "PEMISA77"
+              : M_IS_LZMA(ph.method) ? "LZMA_HEAD,LZMA_ELF00,LZMA_DEC20,LZMA_TAIL"
 
               : M_IS_NRV2B(ph.method) ? "NRV_HEAD,NRV2B"
               : M_IS_NRV2D(ph.method) ? "NRV_HEAD,NRV2D"
               : M_IS_NRV2E(ph.method) ? "NRV_HEAD,NRV2E"
                                       : "UNKNOWN_COMPRESSION_METHOD",
               // getDecompressorSections(),
-              /*multipass ? "PEMULTIP" :  */ "", "PEMAIN10");
+              /*multipass ? "PEMULTIP" :  */ "");
+    if (misa77)
+        addLoader(tmp_tlsindex ? "PEMISATLS" : "", "PEMISAFAIL",
+                  isdll ? "PEMISADLLFAIL" : "PEMISAEXEFAIL");
+    addLoader("PEMAIN10");
     addLoader(tmp_tlsindex ? "PETLSHAK2" : "");
     if (ft->id) {
         const unsigned texv = ih.codebase - rvamin;
@@ -134,6 +164,8 @@ void PackW64PeAmd64::buildLoader(const Filter *ft) {
     if (use_tls_callbacks)
         addLoader("PETLSC");
 
+    if (misa77 && isdll)
+        addLoader("PEMISADLLREADY");
     addLoader("PEMAIN20"); // outer "leave" (mov rbp,rsp; pop rbp)
     if (use_clear_dirty_stack)
         addLoader("CLEARSTACK");
@@ -149,6 +181,8 @@ void PackW64PeAmd64::buildLoader(const Filter *ft) {
     if (use_tls_callbacks)
         addLoader("PETLSC2");
 
+    if (misa77)
+        addLoader("MISA77_CODE");
     addLoader("IDENTSTR,UPX1HEAD");
 }
 
@@ -233,6 +267,12 @@ void PackW64PeAmd64::defineSymbols(unsigned ncsection, unsigned upxsection, unsi
     const unsigned esi0 = s1addr + ic;
     linker->defineSymbol("start_of_uncompressed", 0u - esi0 + rvamin);
     linker->defineSymbol("start_of_compressed", esi0);
+    if (M_IS_MISA77(ph_forced_method(ph.method))) {
+        linker->defineSymbol("misa77_c_len", ph.c_len);
+        linker->defineSymbol("misa77_u_len", ph.u_len);
+        linker->defineSymbol("VirtualAlloc", ilinkerGetAddress("kernel32.dll", "VirtualAlloc"));
+        linker->defineSymbol("VirtualFree", ilinkerGetAddress("kernel32.dll", "VirtualFree"));
+    }
 
     if (use_tls_callbacks) {
         linker->defineSymbol("tls_callbacks_ptr", tlscb_ptr - ih.imagebase);

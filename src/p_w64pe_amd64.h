@@ -53,6 +53,7 @@ public:
     virtual tribool canPack() override;
 
 protected:
+    virtual void addStubImports() override;
     virtual void buildLoader(const Filter *ft) override;
     virtual Linker *newLinker() const override;
 };

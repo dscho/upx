@@ -54,6 +54,7 @@ STUBS += amd64-linux.kernel.vmlinux-head.h
 STUBS += amd64-linux.kernel.vmlinux.h
 STUBS += amd64-linux.shlib-init.h
 STUBS += amd64-win64.pe.h
+STUBS += amd64-win64.pe-misa77.h
 STUBS += arm.v4a-linux.elf-entry.h
 STUBS += arm.v4a-linux.elf-so_entry.h
 STUBS += arm.v4a-linux.elf-fold.h
@@ -356,7 +357,7 @@ define tc.default.f-embed_objinfo_without_xstrip_keep_dot_text
 	  -e 's/$(tab)/ /g' \
 	  -e 's/ 00*/ 0/g' \
 	  -e 's/CONTENTS.*/CONTENTS/' \
-	  $(if $(filter amd64-linux.elf-misa77_fold,$T),-e 's/ \.hidden / /g') \
+	  $(if $(filter amd64-linux.elf-misa77_fold amd64-win64.pe-misa77,$T),-e 's/ \.hidden / /g') \
 	  > $1.dump
 	cat $1.dump >> $1
 endef
@@ -595,6 +596,27 @@ amd64-win64.pe.h : $(srcdir)/src/$$T.S
 	$(call tc,gcc) -c -x assembler-with-cpp $< -o tmp/$T.bin
 	$(call tc,f-embed_objinfo,tmp/$T.bin)
 	$(call tc,bin2h) tmp/$T.bin $@
+
+amd64-win64.pe-misa77.h : tc_list = amd64-win64.pe-misa77 amd64-linux.elf default
+amd64-win64.pe-misa77.h : tc_bfdname = elf64-x86-64
+tc.amd64-win64.pe-misa77.objdump = /usr/bin/objdump
+
+amd64-win64.pe-misa77.h : $(srcdir)/src/$$T.lds \
+	    tmp/amd64-win64.pe-misa77-entry.o tmp/amd64-win64.pe-misa77-decoder.o \
+	    tmp/amd64-linux.elf-misa77-light.o tmp/amd64-linux.elf-misa77-heavy.o \
+	    tmp/amd64-linux.elf-misa77-entropy.o
+	/usr/bin/ld -m elf_x86_64 -r --force-group-allocation -T $< $(filter %.o,$^) -o tmp/$T.bin
+	$(call tc,f-embed_objinfo_without_xstrip_keep_dot_text,tmp/$T.bin)
+	$(call tc,bin2h) tmp/$T.bin $@
+
+tmp/amd64-win64.pe-misa77-entry.o tmp/amd64-win64.pe-misa77-decoder.o : tc_list = amd64-linux.elf default
+tmp/amd64-win64.pe-misa77-entry.o : $(srcdir)/src/amd64-win64.pe.S
+	$(call tc,cxx) -nostdinc -DWINDOWS_BACK=1 -DUPX_MISA77 \
+	    -c -x assembler-with-cpp $< -o $@
+
+tmp/amd64-win64.pe-misa77-decoder.o : $(srcdir)/src/amd64-linux.elf-misa77.cpp
+	$(call tc,cxx) -Os -mno-red-zone -DUPX_MISA77_WIN64 -DMISA77_ASM_KERNELS=1 \
+	    -I$(top_srcdir)/vendor/misa77/src -c $< -o $@
 
 # /***********************************************************************
 # // arm.v5a-darwin.macho (arm.v5a)
