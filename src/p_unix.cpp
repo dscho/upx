@@ -480,7 +480,8 @@ void PackUnix::packExtent(
 unsigned PackUnix::unpackExtent(unsigned wanted, OutputFile *fo,
     unsigned &c_adler, unsigned &u_adler,
     bool first_PF_X,
-    int is_rewrite // 0(false): write; 1(true): rewrite; -1: no write
+    int is_rewrite, // 0(false): write; 1(true): rewrite; -1: no write
+    bool allow_misa77
 )
 {
     b_info hdr; memset(&hdr, 0, sizeof(hdr));
@@ -491,7 +492,8 @@ unsigned PackUnix::unpackExtent(unsigned wanted, OutputFile *fo,
         int const sz_cpr = ph.c_len = get_te32(&hdr.sz_cpr);
         ph.filter_cto = hdr.b_cto8;
 
-        if (sz_unc == 0 || M_LZMA < hdr.b_method) {
+        if (sz_unc == 0 ||
+            (M_LZMA < hdr.b_method && !(allow_misa77 && M_IS_MISA77(hdr.b_method)))) {
             throwCantUnpack("corrupt b_info");
             break;
         }

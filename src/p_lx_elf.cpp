@@ -1257,6 +1257,18 @@ PackLinuxElf64ppc::getFilters() const
 }
 
 int const *
+PackLinuxElf64amd::getCompressionMethods(int method, int level) const
+{
+#if (WITH_MISA77)
+    // the Misa77 decoder is only in the stub for executables
+    static const int m_misa77[] = { M_MISA77, M_END };
+    if (M_IS_MISA77(method) && 0 == xct_off)
+        return m_misa77;
+#endif
+    return super::getCompressionMethods(method, level);
+}
+
+int const *
 PackLinuxElf64amd::getFilters() const
 {
     static const int filters[] = {
@@ -2245,6 +2257,10 @@ static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/amd64-linux.elf-entry.h"
 static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/amd64-linux.elf-fold.h"
+#if (WITH_MISA77)
+static const CLANG_FORMAT_DUMMY_STATEMENT
+#include "stub/amd64-linux.elf-misa77_fold.h"
+#endif
 static const CLANG_FORMAT_DUMMY_STATEMENT
 #include "stub/amd64-linux.elf-so_entry.h"
 static const CLANG_FORMAT_DUMMY_STATEMENT
@@ -2261,6 +2277,14 @@ PackLinuxElf64amd::buildLoader(const Filter *ft)
             stub_amd64_linux_elf_so_fold,  sizeof(stub_amd64_linux_elf_so_fold), ft);
         return;
     }
+#if (WITH_MISA77)
+    if (M_IS_MISA77(ph_forced_method(ph.method))) {
+        buildLinuxLoader(
+            stub_amd64_linux_elf_entry, sizeof(stub_amd64_linux_elf_entry),
+            stub_amd64_linux_elf_misa77_fold, sizeof(stub_amd64_linux_elf_misa77_fold), ft);
+        return;
+    }
+#endif
     buildLinuxLoader(
         stub_amd64_linux_elf_entry, sizeof(stub_amd64_linux_elf_entry),
         stub_amd64_linux_elf_fold,  sizeof(stub_amd64_linux_elf_fold), ft);
@@ -3560,6 +3584,9 @@ tribool PackLinuxElf64::canUnpack() // bool, except -1: format known, but not pa
         PackLinuxElf64help1(fi);
     }
     if (super::canUnpack()) {
+        if (M_IS_MISA77(ph.method) && dynseg &&
+            !(Elf64_Dyn::DF_1_PIE & elf_unsigned_dynamic(Elf64_Dyn::DT_FLAGS_1)))
+            throwCantUnpack("Misa77 is not supported for shared libraries");
         return true;
     }
     return false;
@@ -7856,6 +7883,12 @@ void PackLinuxElf64::unpack(OutputFile *fo)
     unsigned const c_phnum = get_te16(&ehdri.e_phnum);
     unsigned u_phnum = 0;
     upx_uint64_t old_dtinit = 0;
+    Elf64_Phdr const *const dynhdr = elf_find_ptype(Elf64_Phdr::PT_DYNAMIC, phdri, c_phnum);
+    // dynseg was set by PackLinuxElf64help1. A PIE is an executable, not a shared library.
+    bool const is_shlib = dynhdr && !(Elf64_Dyn::DF_1_PIE &
+                                     elf_unsigned_dynamic(Elf64_Dyn::DT_FLAGS_1));
+    bool const allow_misa77 = !is_shlib && getFormat() == UPX_F_LINUX_ELF64_AMD64 &&
+                              isValidCompressionMethod(M_MISA77);
 
     if (Elf64_Ehdr::ET_EXEC == get_te16(&ehdri.e_type)) {
 // 40fddf17153ee3db73a04ff1bf288b91676138d6 2001-02-01 ph.version 11; b_info 12 bytes
@@ -7900,6 +7933,8 @@ void PackLinuxElf64::unpack(OutputFile *fo)
     ibuf.alloc(blocksize + OVERHEAD + (blocksize >> ELF_NRV_FUDGE));
     b_info bhdr; memset(&bhdr, 0, sizeof(bhdr));
     fi->readx(&bhdr, szb_info);
+    if (M_IS_MISA77(bhdr.b_method) && !allow_misa77)
+        throwCantUnpack("Misa77 is not supported for this file or build");
     ph.u_len = get_te32(&bhdr.sz_unc);
     ph.c_len = get_te32(&bhdr.sz_cpr);
     ph.set_method(bhdr.b_method, overlay_offset + sizeof(p_info));
@@ -7917,14 +7952,9 @@ void PackLinuxElf64::unpack(OutputFile *fo)
     unsigned c_adler = upx_adler32(nullptr, 0);
     unsigned u_adler = upx_adler32(nullptr, 0);
 
-    unsigned is_shlib = 0;
     loader_offset = 0;
     MemBuffer o_elfhdrs;
-    Elf64_Phdr const *const dynhdr = elf_find_ptype(Elf64_Phdr::PT_DYNAMIC, phdri, c_phnum);
-    // dynseg was set by PackLinuxElf64help1
-    if (dynhdr && !(Elf64_Dyn::DF_1_PIE & elf_unsigned_dynamic(Elf64_Dyn::DT_FLAGS_1))) {
-        // Packed shlib? (ET_DYN without -fPIE)
-        is_shlib = 1;
+    if (is_shlib) {
         xct_off = overlay_offset - sizeof(l_info);
         u_phnum = get_te16(&ehdri.e_phnum);
         o_elfhdrs.alloc(sz_elf_hdrs);
@@ -7996,12 +8026,12 @@ void PackLinuxElf64::unpack(OutputFile *fo)
                 }
                 if (Elf64_Phdr::PF_X & get_te32(&phdr->p_flags)) {
                     unpackExtent(filesz, fo,
-                        c_adler, u_adler, first_PF_X);
+                        c_adler, u_adler, first_PF_X, false, allow_misa77);
                     first_PF_X = false;
                 }
                 else {
                     unpackExtent(filesz, fo,
-                        c_adler, u_adler, false);
+                        c_adler, u_adler, false, false, allow_misa77);
                 }
             }
         }
@@ -8146,7 +8176,7 @@ void PackLinuxElf64::unpack(OutputFile *fo)
             }
             unpackExtent(size, fo,
                 c_adler, u_adler, false,
-                (hi_offset != get_te64(&phdr[j].p_offset)));
+                (hi_offset != get_te64(&phdr[j].p_offset)), allow_misa77);
         }
     }
 

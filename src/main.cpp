@@ -464,6 +464,12 @@ static noinline int do_option(int optc, const char *arg) {
     case 724:
         opt->prefer_ucl = true;
         break;
+#if (WITH_MISA77)
+    case 726:
+        if (!set_method(M_MISA77, -1))
+            e_method(M_MISA77, opt->level);
+        break;
+#endif
 
     // compression level
     case '1':
@@ -891,10 +897,13 @@ int main_get_options(int argc, char **argv) {
         {"color", 0x10, N, 514},
 
         // compression method
-        {"nrv2b", 0x10, N, 702},   // --nrv2b
-        {"nrv2d", 0x10, N, 704},   // --nrv2d
-        {"nrv2e", 0x10, N, 705},   // --nrv2e
-        {"lzma", 0x10, N, 721},    // --lzma
+        {"nrv2b", 0x10, N, 702}, // --nrv2b
+        {"nrv2d", 0x10, N, 704}, // --nrv2d
+        {"nrv2e", 0x10, N, 705}, // --nrv2e
+        {"lzma", 0x10, N, 721},  // --lzma
+#if (WITH_MISA77)
+        {"misa77", 0x10, N, 726}, // --misa77
+#endif
         {"no-lzma", 0x10, N, 722}, // disable all_methods_use_lzma
         {"prefer-nrv", 0x10, N, 723},
         {"prefer-ucl", 0x10, N, 724},
@@ -1071,10 +1080,13 @@ void main_get_envoptions() {
         {"exact", 0x10, N, 525}, // user requires byte-identical decompression
 
         // compression method
-        {"nrv2b", 0x10, N, 702},   // --nrv2b
-        {"nrv2d", 0x10, N, 704},   // --nrv2d
-        {"nrv2e", 0x10, N, 705},   // --nrv2e
-        {"lzma", 0x10, N, 721},    // --lzma
+        {"nrv2b", 0x10, N, 702}, // --nrv2b
+        {"nrv2d", 0x10, N, 704}, // --nrv2d
+        {"nrv2e", 0x10, N, 705}, // --nrv2e
+        {"lzma", 0x10, N, 721},  // --lzma
+#if (WITH_MISA77)
+        {"misa77", 0x10, N, 726}, // --misa77
+#endif
         {"no-lzma", 0x10, N, 722}, // disable all_methods_use_lzma
         {"prefer-nrv", 0x10, N, 723},
         {"prefer-ucl", 0x10, N, 724},
@@ -1087,7 +1099,8 @@ void main_get_envoptions() {
         {"strip-relocs", 0x12, N, 634},
         {"keep-resource", 0x31, N, 635},
 
-        {nullptr, 0, nullptr, 0}};
+        {nullptr, 0, nullptr, 0}
+    };
 
     char *env, *p;
     const char *var;

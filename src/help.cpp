@@ -307,6 +307,9 @@ void show_help(int verbose) {
         fg = con_fg(f, fg);
         con_fprintf(f,
                     "  --lzma              try LZMA [slower but tighter than NRV]\n"
+#if (WITH_MISA77)
+                    "  --misa77            use Misa77 [linux/amd64 executables only]\n"
+#endif
                     "  --brute             try all available compression methods & filters [slow]\n"
                     "  --ultra-brute       try even more compression variants [very slow]\n"
                     "\n");

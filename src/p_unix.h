@@ -91,7 +91,8 @@ protected:
     virtual unsigned unpackExtent(unsigned wanted, OutputFile *fo,
         unsigned &c_adler, unsigned &u_adler,
         bool first_PF_X,
-        int is_rewrite = false  // 0(false): write; 1(true): rewrite; -1: no write
+        int is_rewrite = false, // 0(false): write; 1(true): rewrite; -1: no write
+        bool allow_misa77 = false
         );
     unsigned total_in, total_out;  // unpack
 

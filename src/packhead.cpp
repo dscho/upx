@@ -51,7 +51,10 @@ int PackHeader::set_method(const int m, const unsigned offset) { // check, then 
     const unsigned lo = 0xFF & m;
     // See packer_c.cpp for "hi bytes" in M_LZMA_003 and M_LZMA_407.
     // "hi bytes" are not allowed unless M_LZMA.
-    if ((lo < M_NRV2B_LE32 || M_LZMA < lo || (M_LZMA != lo && mc != lo)) && ~0u != offset)
+    if (M_IS_MISA77(mc)) {
+        if (format != UPX_F_LINUX_ELF64_AMD64 || !Packer::isValidCompressionMethod(mc))
+            throwCantUnpack("Misa77 is not supported for this file or build");
+    } else if ((lo < M_NRV2B_LE32 || M_LZMA < lo || (M_LZMA != lo && mc != lo)) && ~0u != offset)
         throwCantPack("bad method %#x at %#x", (unsigned) m, offset);
     method = m;
     return method;
